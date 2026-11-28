@@ -1,22 +1,52 @@
 # IPv6 Guard
 
-A **desktop-only** pfSense-style web console for IPv6 DDoS monitoring, machine-learning analysis, and controlled firewall protection.
+Веб-консоль для мониторинга IPv6 DDoS, анализа трафика на основе машинного обучения и контролируемой защиты через брандмауэр. Система собирает события Suricata EVE, вычисляет 19 признаков трафика в пятисекундных окнах, оценивает аномальность с помощью ML-моделей и (при явной настройке политики) применяет блокировки адресов через pfSense — с уведомлениями, аудитом и возможностью отмены.
 
-## Start with Docker
+---
 
-Install and start **Docker Desktop with Linux containers** on Windows, or Docker Engine with the **Compose plugin 2.24+** on Linux. Host Python, Node.js and npm are not required.
+## Что внутри
 
-From the project root:
+- **Backend**: Python 3.11+, FastAPI, Uvicorn, асинхронный SQLAlchemy.
+- **Хранилище**: PostgreSQL (по умолчанию в Docker) или SQLite (для локальной разработки).
+- **Очередь и транспорт**: Redis (опционально — долговечная буферизация событий сборщика).
+- **ML**: scikit-learn (Isolation Forest, One-Class SVM, ансамбль), SHAP для объяснений, ADWIN для обнаружения дрейфа.
+- **Frontend**: React + TypeScript, сборка через Vite, графики — Plotly.
+- **Сбор событий**: Suricata EVE через локальный файл или SFTP; нормализация, дедупликация по стабильным ID, буфер `DurableSpool`.
+
+---
+
+## Быстрый старт (Docker)
+
+### Требования
+
+- **Docker Desktop** с поддержкой контейнеров Linux (Windows/macOS) **или** Docker Engine + **Compose 2.24+** (Linux).
+- Свободный порт **8000** (или измените его через `GUARD_HTTP_PORT` — см. ниже).
+
+### Запуск
+
+Из корня проекта:
 
 ```sh
 docker compose up --build --detach --wait --wait-timeout 300
 ```
 
-Open **http://127.0.0.1:8000**. Docker builds the frontend, installs Python dependencies, starts PostgreSQL and Redis, runs Alembic migrations, and starts one Uvicorn worker serving both UI and API. The first build downloads dependencies and may take several minutes.
+Одна команда делает всё:
 
-Without `.env`, startup uses Demo mode: simulated traffic/firewall actions and real ML. An existing `.env` is respected; keep `GUARD_MODE=demo` for a simulation. To customize settings, copy `.env.example` to `.env` only if `.env` does not already exist. Set `GUARD_HTTP_PORT=8080` there to change the localhost port.
+1. Собирает frontend (React + Vite) в отдельном билд-стейдже.
+2. Собирает backend-образ с зависимостями Python.
+3. Запускает PostgreSQL и Redis.
+4. Применяет миграции Alembic к базе.
+5. Запускает один процесс Uvicorn (FastAPI + фоновые воркеры).
 
-Optional shortcuts perform the same Docker startup:
+Откройте в браузере:
+
+**http://127.0.0.1:8000**
+
+Интерактивная документация API — `/docs`, OpenAPI-схема — `/openapi.json`.
+
+### Ярлыки запуска
+
+Те же действия, что и `docker compose up --build`, доступны через скрипты:
 
 ```powershell
 .\scripts\start.ps1
@@ -26,20 +56,82 @@ Optional shortcuts perform the same Docker startup:
 bash scripts/start.sh
 ```
 
-Stop with `docker compose down`; named volumes retain application data, PostgreSQL and Redis. **Do not add `-v` unless you intend to erase these volumes.** Closing the terminal does not stop the containers. Restart after source changes using the startup command above.
+### Без `.env`
 
-See [INSTRUCTIONS.md](INSTRUCTIONS.md) for Docker operations, optional systemd management of Compose, live-input mounts, backups and troubleshooting.
+Если файла `.env` нет, приложение стартует в **демонстрационном режиме**:
 
-## Live deployment
+- **Смоделированный** трафик и **смоделированные** действия брандмауэра (SQLite в контейнере).
+- **Реальное** машинное обучение: модель обучается на синтетических окнах, калибруется, скорит новые окна, SHAP-объяснения работают.
+- Уведомления только локальные (внутренний журнал), никакие Telegram/email не отправляются.
 
-Use the same Docker workflow and follow [the commissioning guide](docs/DEPLOYMENT.md). Live mode requires a strong administrator password and commissioned telemetry/firewall integration. Configure HTTPS for remote access. The default console port is bound to localhost; PostgreSQL and Redis are not published to the host.
+Существующий `.env` **учитывается автоматически**. Оставьте в нём `GUARD_MODE=demo`, чтобы продолжать работать в симуляции.
 
-The console runs as UID 10001 with a read-only root filesystem and writable `/app/data`. Named volumes are separate from any existing host `data/` directory; Docker startup does not import a former SQLite installation automatically.
+### Настройка через `.env`
 
-The current console runs the API and independently scheduled processing modules in **one application process**, with inference/training offloaded from the event loop. Use **one Uvicorn worker**; multiple workers would duplicate collectors and policy timers. Suricata itself runs independently on pfSense. Redis gives collection replay durability; the prototype does not claim a distributed, highly available ML platform.
+Скопируйте шаблон, **только если `.env` ещё не существует**:
 
-## API and data
+```sh
+cp .env.example .env
+```
 
-Interactive API documentation: `/docs`. OpenAPI: `/openapi.json`.
+Затем отредактируйте. Полезные параметры:
 
-PostgreSQL stores records in `postgres-data`; server-owned models and collector state live in `/app/data` in `guard-data`. Secrets belong in `.env` or the deployment secret store. Back up the database, collector spool/checkpoints, and `data/models` together. Do not import untrusted pickle/joblib artifacts; the app accepts feature-window JSON and trains its own artifacts.
+| Переменная | Назначение |
+|---|---|
+| `GUARD_HTTP_PORT` | Порт, на котором консоль доступна на localhost (по умолчанию `8000`). |
+| `GUARD_MODE` | `demo` — симуляция, `live` — реальные подключения к pfSense/Suricata. |
+| `GUARD_DATABASE_URL` | URL PostgreSQL или SQLite. |
+| `GUARD_REDIS_URL` | Адрес Redis. Пустое значение отключает Redis. |
+| `GUARD_ADMIN_PASSWORD` | Обязательный пароль администратора (≥12 символов) для `live`. |
+
+### Остановка и перезапуск
+
+```sh
+docker compose down
+```
+
+**Важно:** именованные тома сохраняют данные между перезапусками:
+
+- `guard-data` — модели, состояние сборщика, `guard.db` (если используется SQLite).
+- `postgres-data` — база PostgreSQL.
+- `redis-data` — данные Redis.
+
+**Не добавляйте `-v` / `--volumes`**, если не намерены удалить эти данные безвозвратно.
+
+- **Закрытие терминала** не останавливает контейнеры — они работают в фоне.
+- **Перезапуск после изменений в коде**: повторите `docker compose up --build --detach --wait`.
+- **Только рестарт, без пересборки**: `docker compose restart`.
+
+---
+
+## Демо-режим vs Live-режим
+
+### `GUARD_MODE=demo`
+
+- Синтетический источник трафика (окна каждые 5 секунд).
+- **Реальное** ML: обучение, скоринг, объяснения, дрейф.
+- Файрвол — виртуальный (SQLite): блокировки видны в UI, но не уходят в pfSense.
+- Уведомления — только `in_app`.
+- Идеален для проверки работоспособности и знакомства с системой.
+
+### `GUARD_MODE=live`
+
+- Реальные подключения к Suricata EVE, Redis, pfSense, Telegram/SMTP.
+- Требуется **комиссионная настройка** интеграции — см. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+- Обязательные условия:
+  - `GUARD_ADMIN_PASSWORD` — надёжный пароль.
+  - `GUARD_PFSENSE_COMMISSIONED=true` — только после проверки alias и правила блокировки на реальном pfSense.
+  - `GUARD_INDEPENDENT_EXPIRY_VERIFIED=true` — только после настройки **независимого** механизма снятия блокировок (не через это приложение).
+- Порт консоли по умолчанию привязан к `127.0.0.1` — для удалённого доступа обязателен **HTTPS** (см. nginx-пример в `deploy/`).
+- PostgreSQL и Redis **не публикуются на хост** — доступны только внутри Docker-сети.
+
+---
+
+## Краткий чек-лист запуска
+
+1. Установите Docker (Desktop или Engine + Compose 2.24+).
+2. Из корня проекта: `docker compose up --build --detach --wait --wait-timeout 300`.
+3. Откройте `http://127.0.0.1:8000`.
+4. Войдите как `admin` (пароль — из `.env`, либо создайте `.env` из `.env.example` перед запуском).
+5. Убедитесь, что `/health/ready` возвращает `200`, а на странице Monitoring видны свежие окна трафика.
+6. Останавливайте через `docker compose down` (без `-v`).
