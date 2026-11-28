@@ -1,0 +1,27 @@
+schema_version: packet-v1
+window_seconds: 5
+feature_count: 19
+description: The prompt enumerates 19 features; full packet metadata is required.
+scope: IPv6 packets per sensor/interface, UTC half-open event-time windows
+missing_policy: null and incomplete; models require their complete training profile
+features:
+  flow_count: distinct bidirectional endpoint/protocol tuples observed in the window
+  packet_count: observed IPv6 packets
+  byte_count: sum of observed IPv6 packet lengths in bytes
+  avg_packet_size: byte_count / packet_count, zero for an empty window
+  avg_flow_duration: mean last-minus-first observation per window flow, seconds
+  unique_src_ips: distinct canonical IPv6 source addresses
+  src_prefix_entropy: Shannon entropy in bits over packet-weighted source /64 prefixes
+  unique_src_prefixes: distinct source /64 prefixes
+  tcp_ratio: TCP packets / IPv6 packets
+  udp_ratio: UDP packets / IPv6 packets
+  icmpv6_ratio: ICMPv6 packets / IPv6 packets
+  syn_flag_ratio: TCP packets with SYN set and ACK unset / TCP packets
+  unique_dst_ports: distinct destination ports in TCP and UDP packets
+  icmpv6_type_128_129_ratio: ICMPv6 echo request or reply packets / ICMPv6 packets
+  ndp_message_count: ICMPv6 packets with type 133 through 137
+  ext_header_ratio: packets containing at least one extension header / IPv6 packets
+  fragment_count: IPv6 packets containing a fragment header
+  peak_to_avg_ratio: maximum of five 1-second packet bins / mean of all five bins
+  inter_arrival_cv: population standard deviation / mean packet interarrival seconds
+zero_denominators: return zero when a measurement is available but its population is empty

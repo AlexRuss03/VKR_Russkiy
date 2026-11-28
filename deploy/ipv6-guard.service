@@ -1,0 +1,17 @@
+[Unit]
+Description=IPv6 Guard Docker Compose stack
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/ipv6-guard
+ExecStart=/usr/bin/docker compose up --detach --wait --wait-timeout 300
+ExecStop=/usr/bin/docker compose stop
+TimeoutStartSec=360
+TimeoutStopSec=90
+
+[Install]
+WantedBy=multi-user.target

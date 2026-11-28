@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ipv6-guard"
+version = "0.1.0"
+description = "A pfSense-style IPv6 DDoS monitoring and protection console"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115,<1", "uvicorn[standard]>=0.30,<1", "pydantic-settings>=2.6,<3",
+  "sqlalchemy[asyncio]>=2.0,<3", "aiosqlite>=0.20,<1", "asyncpg>=0.30,<1",
+  "httpx>=0.27,<1", "redis>=6.2,<9", "asyncssh>=2.18,<3", "numpy>=1.26,<3",
+  "scikit-learn>=1.5,<2", "joblib>=1.4,<2", "prometheus-client>=0.21,<1",
+  "reportlab>=4.2,<6", "pyyaml>=6,<7", "alembic>=1.14,<2"
+]
+
+[project.optional-dependencies]
+research = ["shap>=0.46,<1", "optuna>=4,<6", "river>=0.22,<1"]
+
+[tool.setuptools.packages.find]
+include = ["src*"]
