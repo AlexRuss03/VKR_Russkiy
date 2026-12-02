@@ -22,7 +22,6 @@ try {
         docker compose build console
         if ($LASTEXITCODE -ne 0) { throw 'Docker image build failed' }
     } else {
-        # -Install remains accepted for compatibility; builds always run in Docker.
         docker compose up --build --detach --wait --wait-timeout 300
         if ($LASTEXITCODE -ne 0) { throw 'Docker startup failed; inspect docker compose logs --tail=100' }
         Write-Host 'IPv6 Guard is ready. Published address:'
