@@ -1701,23 +1701,6 @@ footer > div {
   justify-content: space-between;
   align-items: center;
 }
-.footer-brand {
-  font-weight: 500;
-  color: #ccc;
-  font-size: 11px;
-}
-.footer-separator {
-  margin: 0 12px;
-  color: #525252;
-}
-.version {
-  margin-left: 18px;
-  border: 1px solid #434343;
-  padding: 2px 5px;
-  border-radius: 2px;
-  color: #999;
-  font-size: 9px;
-}
 .loading-state {
   min-height: 500px;
   display: flex;

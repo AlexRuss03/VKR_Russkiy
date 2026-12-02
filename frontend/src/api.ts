@@ -21,5 +21,3 @@ export async function api<T = unknown>(
 }
 export const post = <T = unknown>(path: string, body: unknown = {}) =>
   api<T>(path, { method: "POST", body: JSON.stringify(body) });
-export const patch = <T = unknown>(path: string, body: unknown) =>
-  api<T>(path, { method: "PATCH", body: JSON.stringify(body) });

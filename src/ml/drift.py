@@ -14,6 +14,7 @@ class DriftMonitor:
         self.samples = deque(maxlen=200)
         try:
             from river.drift import ADWIN
+
             self.detector = ADWIN()
             self.method = "ADWIN"
         except ImportError:
@@ -37,7 +38,17 @@ class DriftMonitor:
                 values = np.asarray(self.samples)
                 before, after = values[:100], values[100:]
                 error = float(np.sqrt(np.var(before) / 100 + np.var(after) / 100))
-                detected = abs(float(np.mean(after) - np.mean(before))) > max(0.12, 4 * error)
-        cooldown_elapsed = self.last_trained_at is None or (now - self.last_trained_at).total_seconds() >= self.cooldown_seconds
-        return {"drift_detected": detected, "retraining_eligible": detected and cooldown_elapsed,
-                "method": self.method, "requires_curated_normal_data": True, "auto_promote": False}
+                detected = abs(float(np.mean(after) - np.mean(before))) > max(
+                    0.12, 4 * error
+                )
+        cooldown_elapsed = (
+            self.last_trained_at is None
+            or (now - self.last_trained_at).total_seconds() >= self.cooldown_seconds
+        )
+        return {
+            "drift_detected": detected,
+            "retraining_eligible": detected and cooldown_elapsed,
+            "method": self.method,
+            "requires_curated_normal_data": True,
+            "auto_promote": False,
+        }

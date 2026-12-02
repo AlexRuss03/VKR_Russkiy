@@ -26,14 +26,18 @@ class AnomalyModel:
                 n_estimators=self.parameters.get("n_estimators", 96),
                 max_samples=self.parameters.get("max_samples", "auto"),
                 contamination=self.parameters.get("contamination", "auto"),
-                random_state=self.seed, n_jobs=1,
+                random_state=self.seed,
+                n_jobs=1,
             ).fit(X)
         elif self.algorithm == "one_class_svm":
             self.estimator = make_pipeline(
-                RobustScaler(), OneClassSVM(nu=self.parameters.get("nu", 0.02), gamma="scale")
+                RobustScaler(),
+                OneClassSVM(nu=self.parameters.get("nu", 0.02), gamma="scale"),
             ).fit(X)
         else:
-            self.members = [AnomalyModel(name, self.seed).fit(X) for name in ALGORITHMS[:2]]
+            self.members = [
+                AnomalyModel(name, self.seed).fit(X) for name in ALGORITHMS[:2]
+            ]
             scores = np.column_stack([m.score_samples(X) for m in self.members])
             self.member_location = np.median(scores, axis=0)
             self.member_scale = np.maximum(np.std(scores, axis=0), 1e-8)
@@ -67,6 +71,10 @@ class ScoreCalibration:
 
     def transform(self, raw_scores):
         anomaly = -np.asarray(raw_scores, dtype=float)
-        lower = 0.72 * np.clip((anomaly - self.lower) / max(self.threshold - self.lower, 1e-8), 0, 1)
-        upper = 0.72 + 0.28 * (1 - np.exp(-np.maximum(anomaly - self.threshold, 0) / self.scale))
+        lower = 0.72 * np.clip(
+            (anomaly - self.lower) / max(self.threshold - self.lower, 1e-8), 0, 1
+        )
+        upper = 0.72 + 0.28 * (
+            1 - np.exp(-np.maximum(anomaly - self.threshold, 0) / self.scale)
+        )
         return np.where(anomaly > self.threshold, upper, lower)
